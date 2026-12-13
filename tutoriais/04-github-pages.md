@@ -31,6 +31,8 @@
 
 ## Adaptar e atualizar o painel
 
-- Em `docs/index.html`, altere o título, o subtítulo e a descrição. Ao trocar o exemplo pela sua base, ajuste a legenda que informa que as contagens são fictícias.
-- Substitua `docs/dados/municipios.geojson` somente pelo arquivo agregado e revisado. Confira a demonstração localmente com o comando do [README](../README.md) e faça commit dos arquivos atualizados. Depois de um `git push`, confira o deploy em **Actions**.
+- Em `docs/index.html`, altere o título, o subtítulo e a descrição para identificar a sua pesquisa.
+- **GeoJSON exportado.** Substitua `docs/dados/municipios.geojson` pelo arquivo agregado e revisado. Em `docs/mapa.js`, deixe `fonteGeoJSON.urlAppsScript` vazia e defina `fonteGeoJSON.arquivoEstaticoDeDemonstracao` como `false`.
+- **GeoJSON do Apps Script.** Cole a URL `/exec` do [aplicativo da Web](03-google-sheets.md#servir-o-geojson-atualizado-pelo-apps-script) em `fonteGeoJSON.urlAppsScript` no arquivo `docs/mapa.js`. O mapa consulta essa URL ao abrir e oculta o aviso de demonstração.
+- Teste a configuração localmente com o comando do [README](../README.md). Depois de publicar as alterações, confira a implantação em **Actions** e abra o mapa publicado.
 - O mapa-base do exemplo depende dos mosaicos públicos do OpenStreetMap. Para uma implantação com tráfego maior, verifique a política de uso e configure um provedor adequado em `docs/mapa.js`, com a atribuição correspondente. [Política de uso de mosaicos](https://operations.osmfoundation.org/policies/tiles/)

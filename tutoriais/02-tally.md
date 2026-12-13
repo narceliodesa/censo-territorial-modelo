@@ -21,7 +21,6 @@ Na raiz do repositório, use uma opção de recorte por execução. Acrescente `
 | Região Geográfica Imediata de Fortaleza | `python3 tally/criar_formulario.py --imediatas 230001` |
 | Região Geográfica Intermediária de Sobral | `python3 tally/criar_formulario.py --intermediarias 2306` |
 | Fortaleza e Caucaia | `python3 tally/criar_formulario.py --municipios 2304400 2303709` |
-| Recorte de um CSV próprio | `python3 tally/criar_formulario.py exemplos/municipios.csv` |
 
 Use `N`, `NE`, `CO`, `SE` ou `S` nas Grandes Regiões. As opções de regiões geográficas e de municípios aceitam listas de códigos separados por espaço no terminal. Para um recorte próprio, como um consórcio ou uma região de planejamento estadual, use os códigos dos municípios que o compõem.
 
@@ -38,7 +37,7 @@ Grande Região, UF e regiões geográficas definem **quais municípios aparecem*
    python3 tally/criar_formulario.py --ibge > privado/formulario.json
    ```
 
-   Para testar com quatro municípios ou usar somente a cobertura da sua pesquisa, substitua `--ibge` por `exemplos/municipios.csv` ou pelo caminho do seu CSV. A lista nacional fornece nomes e códigos municipais. Para o georreferenciamento, prepare a [base com pontos de referência](01-catalogo.md) para a mesma cobertura do formulário.
+   Use uma das opções da tabela para restringir a cobertura. Se você já tem uma [lista própria](01-catalogo.md#usar-uma-lista-própria-para-montar-o-formulário) e quer usá-la no Tally, execute `python3 tally/criar_formulario.py caminho/da/lista.csv`.
 
 2. Crie uma chave de API no Tally. No Bash, use estes comandos para informar a chave sem gravá-la no histórico do terminal. O script cria um novo **rascunho** a cada execução com `--criar-rascunho`.
 

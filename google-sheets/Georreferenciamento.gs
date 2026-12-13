@@ -1,13 +1,50 @@
 // Cole este arquivo em Extensões → Apps Script na planilha privada.
 const CONFIG = {
   abaRespostas: 'Respostas',
-  abaMunicipios: 'Municipios',
   abaGeorreferenciada: 'Georreferenciamento',
   colunaId: 'Submission ID',
   colunaUf: 'UF',
-  prefixoMunicipio: 'Município - ',
+  colunasMunicipio: ['Município - {UF}', 'Município ({UF})'],
   minimoPublicavel: 3,
+  agrupamentos: [
+    // INCLUA AQUI OS CAMPOS DAS RESPOSTAS QUE DESEJA AGRUPAR.
+    // Use o título da primeira linha e liste apenas opções fechadas para publicação.
+    // { chave: 'setor', coluna: 'Em que setor atua?', opcoes: ['Público', 'Privado'] },
+    // { chave: 'ferramentas', coluna: 'Quais ferramentas usa?', multipla: true,
+    //   opcoes: ['Ferramenta A', 'Ferramenta B'] },
+  ],
 };
+
+const URL_MUNICIPIOS_IBGE = 'https://servicodados.ibge.gov.br/api/v1/localidades/municipios';
+const URL_COORDENADAS = 'https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/json/municipios.json';
+const UF_POR_PREFIXO_IBGE = {
+  '11': 'RO', '12': 'AC', '13': 'AM', '14': 'RR', '15': 'PA', '16': 'AP', '17': 'TO',
+  '21': 'MA', '22': 'PI', '23': 'CE', '24': 'RN', '25': 'PB', '26': 'PE', '27': 'AL',
+  '28': 'SE', '29': 'BA', '31': 'MG', '32': 'ES', '33': 'RJ', '35': 'SP', '41': 'PR',
+  '42': 'SC', '43': 'RS', '50': 'MS', '51': 'MT', '52': 'GO', '53': 'DF',
+};
+
+// Execute no editor vinculado à nova planilha antes de implantar o aplicativo da Web.
+function configurarPlanilha() {
+  const planilha = SpreadsheetApp.getActiveSpreadsheet();
+  validarAbas_();
+  lerDados_(planilha);
+  PropertiesService.getScriptProperties().setProperty('PLANILHA_ID', planilha.getId());
+}
+
+function doGet() {
+  let dados;
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
+    if (!id) throw new Error('Execute configurarPlanilha antes de implantar.');
+    validarAbas_();
+    dados = montarGeoJSON_(lerDados_(SpreadsheetApp.openById(id)), CONFIG.minimoPublicavel);
+  } catch (erro) {
+    console.error(erro.message);
+    dados = { erro: 'Não foi possível gerar o GeoJSON. Consulte as execuções do Apps Script.' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(dados)).setMimeType(ContentService.MimeType.JSON);
+}
 
 function instalarAcionador() {
   if (ScriptApp.getProjectTriggers().some(
@@ -23,7 +60,7 @@ function georreferenciarRespostas() {
 function exportarGeoJSON() {
   executarComBloqueio_(() => {
     const dados = atualizarGeorreferenciamento_();
-    const geojson = montarGeoJSON_(dados.contagens, CONFIG.minimoPublicavel);
+    const geojson = montarGeoJSON_(dados, CONFIG.minimoPublicavel);
     const arquivo = DriveApp.createFile('municipios.geojson', JSON.stringify(geojson, null, 2));
     console.info('Arquivo gerado no Drive: ' + arquivo.getUrl());
   });
@@ -40,13 +77,21 @@ function executarComBloqueio_(operacao) {
   }
 }
 
+function validarAbas_() {
+  if (CONFIG.abaRespostas === CONFIG.abaGeorreferenciada) {
+    throw new Error('Use abas distintas para as respostas e para a conferência.');
+  }
+}
+
+function lerDados_(planilha) {
+  const entrada = lerAba_(planilha, CONFIG.abaRespostas);
+  return cruzarRespostas_(entrada, obterCoordenadasIBGE_());
+}
+
 function atualizarGeorreferenciamento_() {
   const planilha = SpreadsheetApp.getActiveSpreadsheet();
-  const nomes = [CONFIG.abaRespostas, CONFIG.abaMunicipios, CONFIG.abaGeorreferenciada];
-  if (new Set(nomes).size !== nomes.length) throw new Error('Use três nomes de aba distintos.');
-  const entrada = lerAba_(planilha, CONFIG.abaRespostas);
-  const catalogo = indexarMunicipios_(lerAba_(planilha, CONFIG.abaMunicipios));
-  const dados = cruzarRespostas_(entrada, catalogo);
+  validarAbas_();
+  const dados = lerDados_(planilha);
   const destino = planilha.getSheetByName(CONFIG.abaGeorreferenciada) ||
     planilha.insertSheet(CONFIG.abaGeorreferenciada);
   const linhasAnteriores = destino.getLastRow();
@@ -92,30 +137,68 @@ function coordenada_(valor, limite) {
   return Math.abs(numero) <= limite ? numero : NaN;
 }
 
-function indexarMunicipios_(tabela) {
-  const cabecalhos = tabela[0];
-  const [iUf, iNome, iCodigo, iLon, iLat] =
-    ['uf', 'municipio', 'codigo_ibge', 'longitude', 'latitude']
-      .map(nome => coluna_(cabecalhos, nome));
-  const catalogo = new Map();
-  const codigos = new Set();
-  for (const [indice, linha] of tabela.slice(1).entries()) {
-    if (linha.every(valor => texto_(valor) === '')) continue;
-    const uf = texto_(linha[iUf]).toUpperCase();
-    const municipio = texto_(linha[iNome]);
-    const codigo_ibge = texto_(linha[iCodigo]);
-    const longitude = coordenada_(linha[iLon], 180);
-    const latitude = coordenada_(linha[iLat], 90);
-    const chave = uf + '|' + normalizar_(municipio);
-    if (!/^[A-Z]{2}$/.test(uf) || !municipio || !/^\d{7}$/.test(codigo_ibge) ||
-        !Number.isFinite(longitude) || !Number.isFinite(latitude) ||
-        catalogo.has(chave) || codigos.has(codigo_ibge)) {
-      throw new Error('Município inválido ou duplicado na linha ' + (indice + 2) + ' do catálogo.');
+function consultarLista_(url, fonte) {
+  const resposta = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  const status = resposta.getResponseCode();
+  if (status !== 200) throw new Error(fonte + ' retornou HTTP ' + status + '.');
+  const lista = JSON.parse(resposta.getContentText());
+  if (!Array.isArray(lista) || !lista.length) throw new Error('Lista inválida de ' + fonte + '.');
+  return lista;
+}
+
+function baixarMunicipiosPorUf_() {
+  const municipios = consultarLista_(URL_MUNICIPIOS_IBGE, 'API de Localidades do IBGE');
+  const coordenadas = consultarLista_(URL_COORDENADAS, 'base Municípios Brasileiros');
+  const porCodigo = new Map();
+  for (const item of coordenadas) {
+    const codigo = texto_(item.codigo_ibge);
+    const longitude = coordenada_(item.longitude, 180);
+    const latitude = coordenada_(item.latitude, 90);
+    if (/^\d{7}$/.test(codigo) && Number.isFinite(longitude) && Number.isFinite(latitude)) {
+      porCodigo.set(codigo, [longitude, latitude]);
     }
-    catalogo.set(chave, { uf, municipio, codigo_ibge, longitude, latitude });
-    codigos.add(codigo_ibge);
   }
-  if (!catalogo.size) throw new Error('Catálogo de municípios vazio.');
+
+  const porUf = Object.fromEntries(Object.values(UF_POR_PREFIXO_IBGE).map(uf => [uf, []]));
+  let totalComCoordenadas = 0;
+  for (const item of municipios) {
+    const codigo = texto_(item.id);
+    const uf = UF_POR_PREFIXO_IBGE[codigo.slice(0, 2)];
+    const municipio = texto_(item.nome);
+    if (!/^\d{7}$/.test(codigo) || !uf || !municipio) {
+      throw new Error('Registro municipal inválido na API do IBGE.');
+    }
+    const ponto = porCodigo.get(codigo);
+    if (ponto) totalComCoordenadas += 1;
+    porUf[uf].push([municipio, codigo, ...(ponto || [null, null])]);
+  }
+  if (!totalComCoordenadas) throw new Error('As fontes municipais não têm códigos IBGE em comum com coordenadas válidas.');
+  return porUf;
+}
+
+function obterCoordenadasIBGE_() {
+  // O catálogo nacional é dividido por UF para respeitar o limite de cada entrada do cache.
+  const ufs = Object.values(UF_POR_PREFIXO_IBGE);
+  const chaveCache = uf => 'municipios_v1_' + uf;
+  const cache = CacheService.getScriptCache();
+  const entradas = cache.getAll(ufs.map(chaveCache));
+  let porUf;
+  if (ufs.every(uf => entradas[chaveCache(uf)])) {
+    porUf = Object.fromEntries(ufs.map(uf => [uf, JSON.parse(entradas[chaveCache(uf)])]));
+  } else {
+    porUf = baixarMunicipiosPorUf_();
+    const valores = Object.fromEntries(ufs.map(uf => [chaveCache(uf), JSON.stringify(porUf[uf])]));
+    const valoresDentroDoLimite = Object.entries(valores)
+      .filter(([, dados]) => encodeURIComponent(dados).length < 100000);
+    cache.putAll(Object.fromEntries(valoresDentroDoLimite), 21600);
+  }
+  const catalogo = new Map();
+  for (const uf of ufs) {
+    for (const [municipio, codigo_ibge, longitude, latitude] of porUf[uf]) {
+      const chave = uf + '|' + normalizar_(municipio);
+      catalogo.set(chave, { uf, municipio, codigo_ibge, longitude, latitude });
+    }
+  }
   return catalogo;
 }
 
@@ -123,11 +206,16 @@ function cruzarRespostas_(tabela, catalogo) {
   const cabecalhos = tabela[0];
   const iId = coluna_(cabecalhos, CONFIG.colunaId);
   const iUf = coluna_(cabecalhos, CONFIG.colunaUf);
+  const agrupamentos = prepararAgrupamentos_(cabecalhos);
   const colunasPorUf = new Map();
   const ufsCatalogo = new Set([...catalogo.values()].map(local => local.uf));
   for (const uf of ufsCatalogo) {
-    const indice = coluna_(cabecalhos, CONFIG.prefixoMunicipio + uf, true);
-    if (indice !== undefined) colunasPorUf.set(uf, indice);
+    for (const modelo of CONFIG.colunasMunicipio) {
+      const indice = coluna_(cabecalhos, modelo.replace('{UF}', uf), true);
+      if (indice === undefined) continue;
+      colunasPorUf.set(uf, indice);
+      break;
+    }
   }
   if (!colunasPorUf.size) throw new Error('Nenhuma coluna municipal corresponde às UFs do catálogo.');
   const linhas = [['linha_respostas', 'uf', 'municipio', 'codigo_ibge',
@@ -147,6 +235,7 @@ function cruzarRespostas_(tabela, catalogo) {
     else if (!colunasPorUf.has(uf)) situacao = 'COLUNA_MUNICIPIO_AUSENTE';
     else if (!municipio) situacao = 'SEM_MUNICIPIO';
     else if (!local) situacao = 'MUNICIPIO_FORA_DO_CATALOGO';
+    else if (local.longitude === null) situacao = 'SEM_COORDENADAS';
 
     if (id) ids.add(id);
     if (situacao !== 'OK') {
@@ -156,23 +245,98 @@ function cruzarRespostas_(tabela, catalogo) {
     linhas.push([indice + 2, local.uf, local.municipio, local.codigo_ibge,
       local.longitude, local.latitude, situacao]);
     if (!contagens.has(local.codigo_ibge)) {
-      contagens.set(local.codigo_ibge, { ...local, total_respostas: 0 });
+      const respostasPorOpcao = new Map(agrupamentos.map(({ chave }) => [chave, new Map()]));
+      contagens.set(local.codigo_ibge, { ...local, total_respostas: 0, respostasPorOpcao });
     }
-    contagens.get(local.codigo_ibge).total_respostas += 1;
+    const contagem = contagens.get(local.codigo_ibge);
+    contagem.total_respostas += 1;
+    for (const grupo of agrupamentos) {
+      const opcoes = contagem.respostasPorOpcao.get(grupo.chave);
+      for (const opcao of extrairOpcoes_(linha, grupo)) {
+        opcoes.set(opcao, (opcoes.get(opcao) || 0) + 1);
+      }
+    }
   }
-  return { linhas, contagens };
+  return { linhas, contagens, agrupamentos };
 }
 
-function montarGeoJSON_(contagens, minimo) {
+function prepararAgrupamentos_(cabecalhos) {
+  const chaves = new Set();
+  return CONFIG.agrupamentos.map(({ chave, coluna, opcoes, multipla }) => {
+    if (!/^[a-z][a-z0-9_]*$/.test(chave) || chaves.has(chave) || !texto_(coluna) ||
+        !Array.isArray(opcoes) || !opcoes.length) {
+      throw new Error('Revise a configuração dos agrupamentos.');
+    }
+    chaves.add(chave);
+    const permitidas = new Map(opcoes.map(opcao => [normalizar_(opcao), texto_(opcao)]));
+    if (permitidas.has('') || permitidas.size !== opcoes.length) {
+      throw new Error('Use opções preenchidas e distintas no agrupamento ' + chave + '.');
+    }
+    const resumo = coluna_(cabecalhos, coluna, true);
+    const prefixo = normalizar_(coluna) + ' (';
+    const selecoes = [];
+    if (multipla) {
+      cabecalhos.forEach((cabecalho, indice) => {
+        const nome = normalizar_(cabecalho);
+        if (nome.startsWith(prefixo) && nome.endsWith(')')) {
+          selecoes.push({ indice, opcao: nome.slice(prefixo.length, -1) });
+        }
+      });
+    }
+    if (resumo === undefined && !selecoes.length) {
+      throw new Error('Nenhuma coluna encontrada para o agrupamento ' + chave + '.');
+    }
+    return { chave, resumo, selecoes, permitidas, multipla };
+  });
+}
+
+function extrairOpcoes_(linha, grupo) {
+  const selecionadas = grupo.selecoes
+    .filter(({ indice }) => linha[indice] === true || ['true', 'verdadeiro'].includes(normalizar_(linha[indice])))
+    .map(({ opcao }) => opcao);
+  if (!selecionadas.length) {
+    const resumo = texto_(linha[grupo.resumo]);
+    const opcoes = grupo.multipla ? resumo.split(/,(?![^()]*\))/) : [resumo];
+    selecionadas.push(...opcoes.map(normalizar_));
+  }
+  return new Set(selecionadas.map(opcao => grupo.permitidas.get(opcao)).filter(Boolean));
+}
+
+function ordenarContagens_(contagens, minimo = 1) {
+  return Object.fromEntries([...contagens].filter(([, total]) => total >= minimo)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')));
+}
+
+function montarGeoJSON_({ contagens, agrupamentos }, minimo) {
   if (!Number.isInteger(minimo) || minimo < 1) throw new Error('Mínimo de publicação inválido.');
-  const features = [...contagens.values()]
+  const locais = [...contagens.values()]
     .filter(local => local.total_respostas >= minimo)
     .sort((a, b) => b.total_respostas - a.total_respostas ||
-      a.codigo_ibge.localeCompare(b.codigo_ibge))
-    .map(({ uf, municipio, codigo_ibge, longitude, latitude, total_respostas }) => ({
+      a.codigo_ibge.localeCompare(b.codigo_ibge));
+  const porUf = new Map();
+  const totalPorGrupo = new Map(agrupamentos.map(({ chave }) => [chave, new Map()]));
+  let totalRespostas = 0;
+  const features = locais.map(({ uf, municipio, codigo_ibge, longitude, latitude, total_respostas, respostasPorOpcao }) => {
+    totalRespostas += total_respostas;
+    porUf.set(uf, (porUf.get(uf) || 0) + total_respostas);
+    for (const [chave, opcoes] of respostasPorOpcao) {
+      const totais = totalPorGrupo.get(chave);
+      for (const [opcao, total] of opcoes) totais.set(opcao, (totais.get(opcao) || 0) + total);
+    }
+    return {
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [longitude, latitude] },
       properties: { uf, municipio, codigo_ibge, total_respostas },
-    }));
-  return { type: 'FeatureCollection', features };
+    };
+  });
+  const metadata = {
+    total_respostas: totalRespostas,
+    total_municipios: features.length,
+    total_ufs: porUf.size,
+    por_uf: ordenarContagens_(porUf),
+    agrupamentos: Object.fromEntries([...totalPorGrupo]
+      .map(([chave, opcoes]) => [chave, ordenarContagens_(opcoes, minimo)])),
+    atualizado_em: new Date().toISOString(),
+  };
+  return { type: 'FeatureCollection', metadata, features };
 }

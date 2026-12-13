@@ -2,7 +2,10 @@ const filtro = document.querySelector('#uf');
 const resumo = document.querySelector('#resumo');
 const tabela = document.querySelector('#municipios');
 const formato = new Intl.NumberFormat('pt-BR');
-const caminhoGeoJSON = './dados/municipios.geojson';
+const fonteGeoJSON = {
+  urlAppsScript: '', // Cole aqui a URL /exec da pesquisa para usar a API.
+  arquivoEstaticoDeDemonstracao: true, // Use false ao substituir o arquivo estático.
+};
 
 function criarMapa() {
   const mapa = new maplibregl.Map({
@@ -97,10 +100,12 @@ function preencherPainel(feicoes) {
 }
 
 async function iniciar() {
+  const caminhoGeoJSON = fonteGeoJSON.urlAppsScript || './dados/municipios.geojson';
   const resposta = await fetch(caminhoGeoJSON);
   if (!resposta.ok) throw new Error(`GeoJSON retornou HTTP ${resposta.status}.`);
   const dados = await resposta.json();
-  if (dados.type !== 'FeatureCollection' || !Array.isArray(dados.features)) {
+  if (dados?.erro) throw new Error(dados.erro);
+  if (dados?.type !== 'FeatureCollection' || !Array.isArray(dados.features)) {
     throw new Error('Esperava uma FeatureCollection.');
   }
   const feicoes = dados.features.filter(({ geometry, properties }) => {
@@ -114,6 +119,8 @@ async function iniciar() {
   const ufs = [...new Set(feicoes.map(feicao => feicao.properties.uf))].sort();
   ufs.forEach(uf => filtro.add(new Option(uf, uf)));
   filtro.disabled = !ufs.length;
+  document.querySelector('#aviso-demonstracao').hidden = Boolean(fonteGeoJSON.urlAppsScript) ||
+    !fonteGeoJSON.arquivoEstaticoDeDemonstracao;
 
   let contexto;
   let pronto = false;
@@ -141,6 +148,6 @@ async function iniciar() {
 }
 
 iniciar().catch(erro => {
-  resumo.textContent = 'Não foi possível carregar os dados. Confira o arquivo GeoJSON.';
+  resumo.textContent = 'Não foi possível carregar os dados. Confira a fonte do GeoJSON.';
   console.error(erro);
 });

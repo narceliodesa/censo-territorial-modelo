@@ -6,8 +6,8 @@ O [gerador de formulários](docs/gerador/index.html) permite escolher a cobertur
 
 | Etapa | Ferramenta | Entrega |
 |---|---|---|
-| 1. Definir a cobertura | CSV de municípios | [Guia do catálogo municipal](tutoriais/01-catalogo.md) |
-| 2. Montar o formulário | Tally | [Script de criação com lista nacional do IBGE ou CSV](tally/criar_formulario.py) e [tutorial do Tally](tutoriais/02-tally.md) |
+| 1. Definir a cobertura | API de Localidades do IBGE | [Guia de cobertura municipal](tutoriais/01-catalogo.md) |
+| 2. Montar o formulário | Tally | [Script de criação](tally/criar_formulario.py) e [tutorial do Tally](tutoriais/02-tally.md) |
 | 3. Processar as respostas | Google Sheets e Apps Script | [Código do georreferenciamento](google-sheets/Georreferenciamento.gs) e [tutorial da planilha](tutoriais/03-google-sheets.md) |
 | 4. Publicar o mapa | Git e GitHub Pages | [Site em `docs/`](docs/index.html) e [tutorial de publicação](tutoriais/04-github-pages.md) |
 
@@ -19,12 +19,14 @@ Na raiz deste projeto, execute o comando e abra [http://localhost:8000](http://l
 python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-A demonstração vem com um [catálogo de 4 municípios](exemplos/municipios.csv), [13 respostas fictícias](exemplos/respostas-ficticias.csv) e o [GeoJSON correspondente](docs/dados/municipios.geojson). São exibidas 10 respostas de 2 municípios. Dois municípios ficaram abaixo do mínimo de publicação e uma resposta ficou sem correspondência no catálogo.
+A demonstração vem com [13 respostas fictícias](exemplos/respostas-ficticias.csv) e um [GeoJSON estático de exemplo](docs/dados/municipios.geojson). São exibidas 10 respostas de 2 municípios. Dois municípios ficaram abaixo do mínimo de publicação e uma resposta ficou sem correspondência.
 
 ## Como os dados chegam ao mapa
 
-A integração do Tally acrescenta as respostas à planilha privada. O Apps Script usa a **UF selecionada** e a coluna **Município - UF** correspondente para encontrar o código IBGE e as coordenadas de referência. O georreferenciamento é refeito a cada execução. Um acionador de tempo é opcional para manter a aba privada atualizada.
+A integração do Tally acrescenta as respostas à planilha privada. O Apps Script consulta a lista de municípios do IBGE, cruza os códigos com a base pública de coordenadas Municípios Brasileiros e usa a **UF selecionada** e a coluna **Município - UF** correspondente para localizar cada resposta. A instalação começa pela aba de respostas. O script cria a aba privada de conferência e pode atualizá-la por acionador.
 
-O arquivo público contém um ponto por município com contagem acima ou igual ao mínimo configurado e apenas os atributos `codigo_ibge`, `municipio`, `uf` e `total_respostas`. As coordenadas são do ponto de referência do município. O painel soma somente as contagens publicadas. Cada atualização pública consiste em exportar e revisar o GeoJSON, substituir o arquivo em `docs/dados/` e enviar o commit.
+O GeoJSON público contém um ponto por município com contagem acima ou igual ao mínimo configurado. Cada ponto traz `codigo_ibge`, `municipio`, `uf` e `total_respostas`. Os metadados incluem os totais publicados e as contagens por categoria das perguntas configuradas. O painel usa as contagens dos pontos.
 
-A exportação aplica um mínimo inicial de três respostas por município. Defina o mínimo para o contexto da pesquisa e considere o que pode ser inferido pela comparação entre versões públicas, inclusive pelo histórico do Git.
+O mapa abre com o arquivo estático de demonstração. Para publicar um arquivo revisado ou carregar os dados a cada abertura pela URL do Apps Script, veja [como configurar a fonte do mapa](tutoriais/04-github-pages.md#adaptar-e-atualizar-o-painel).
+
+O mínimo inicial é de três respostas por município e por categoria publicada. Defina o mínimo para o contexto da pesquisa e considere o que pode ser inferido pela comparação entre resultados públicos, inclusive pelo histórico do Git e por consultas sucessivas à API.
