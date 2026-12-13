@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Gere um script Python para criar no Tally um formulário com o recorte territorial do IBGE.">
+  <title>Gerador de formulário territorial</title>
+  <link rel="stylesheet" href="../estilo.css">
+  <link rel="stylesheet" href="./gerador.css">
+  <script defer src="./gerador.js"></script>
+</head>
+<body>
+  <header>
+    <p><a href="../">Mapa de demonstração</a></p>
+    <h1>Gerador de formulário territorial</h1>
+    <p>Escolha a cobertura e baixe o script Python para criar um rascunho no Tally.</p>
+  </header>
+  <main class="gerador">
+    <section class="painel configuracao" aria-labelledby="configuracao">
+      <h2 id="configuracao">Configuração do formulário</h2>
+      <form id="formulario">
+        <label for="titulo">Título do formulário</label>
+        <input id="titulo" type="text" value="Pesquisa territorial" required maxlength="100">
+
+        <label for="recorte">Cobertura territorial</label>
+        <select id="recorte">
+          <option value="nacional">Brasil inteiro</option>
+          <option value="regiao">Grande Região</option>
+          <option value="ufs">Uma ou mais UFs</option>
+          <option value="imediatas">Regiões Geográficas Imediatas</option>
+          <option value="intermediarias">Regiões Geográficas Intermediárias</option>
+          <option value="municipios">Municípios específicos</option>
+        </select>
+
+        <div id="regiao-campos" hidden>
+          <label for="regiao">Grande Região</label>
+          <select id="regiao">
+            <option value="N">Norte</option>
+            <option value="NE">Nordeste</option>
+            <option value="CO">Centro-Oeste</option>
+            <option value="SE">Sudeste</option>
+            <option value="S">Sul</option>
+          </select>
+        </div>
+
+        <fieldset id="ufs-campos" hidden>
+          <legend>Selecione as UFs</legend>
+          <div class="ufs" id="lista-ufs"></div>
+        </fieldset>
+
+        <div id="subregiao-campos" hidden>
+          <label for="filtro-subregiao">Filtrar regiões por UF</label>
+          <select id="filtro-subregiao"><option value="">Todas as UFs</option></select>
+          <label for="subregioes">Regiões disponíveis</label>
+          <select id="subregioes" multiple size="7" aria-describedby="subregiao-ajuda"></select>
+          <p id="subregiao-ajuda">Use Ctrl ou Command para selecionar vários itens. Em telas sensíveis ao toque, use o seletor do aparelho.</p>
+          <p id="estado-ibge" role="status"></p>
+        </div>
+
+        <div id="codigos-campos" hidden>
+          <label for="codigos" id="rotulo-codigos">Códigos do IBGE</label>
+          <textarea id="codigos" rows="2" aria-describedby="codigos-ajuda"></textarea>
+          <p id="codigos-ajuda"></p>
+          <p><a id="fonte-codigos" href="https://www.ibge.gov.br/explica/codigos-dos-municipios.php">Consultar códigos no IBGE</a></p>
+        </div>
+
+        <button type="submit" class="primario">Gerar código</button>
+        <p id="estado-gerador" role="status"></p>
+      </form>
+    </section>
+
+    <section class="painel resultado" id="resultado" aria-labelledby="titulo-resultado" hidden>
+      <h2 id="titulo-resultado">Script Python</h2>
+      <div class="botoes">
+        <button id="baixar" type="button" class="primario">Baixar .py</button>
+        <button id="copiar" type="button">Copiar código</button>
+      </div>
+      <label for="codigo" class="somente-leitor">Código Python gerado</label>
+      <textarea id="codigo" rows="12" readonly spellcheck="false"></textarea>
+      <h3>Executar no Bash</h3>
+      <p>Abra o terminal na pasta do arquivo baixado. Digite sua chave do Tally quando o terminal solicitar.</p>
+      <pre><code>read -rsp 'Chave de API do Tally: ' TALLY_API_KEY
+printf '\n'
+export TALLY_API_KEY
+python3 criar_formulario_tally.py
+unset TALLY_API_KEY</code></pre>
+      <p>Para conferir o JSON localmente, execute <code>python3 criar_formulario_tally.py --somente-json</code>.</p>
+      <p><a href="https://developers.tally.so/api-reference/api-keys">Criar uma chave de API no Tally</a></p>
+    </section>
+    <noscript>Ative o JavaScript para usar o gerador.</noscript>
+  </main>
+</body>
+</html>

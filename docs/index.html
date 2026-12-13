@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Distribuição territorial das respostas por município.">
+  <title>Pesquisa territorial | Respostas por município</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.16.0/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./estilo.css">
+  <script defer src="https://unpkg.com/maplibre-gl@5.16.0/dist/maplibre-gl.js"></script>
+  <script defer src="./mapa.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Respostas por município</h1>
+    <p>Distribuição territorial da pesquisa</p>
+    <p><a class="link-gerador" href="./gerador/">Gerar um formulário para minha pesquisa</a></p>
+  </header>
+  <main>
+    <section aria-label="Mapa interativo" class="painel">
+      <div class="barra">
+        <label for="uf">Unidade da Federação
+          <select id="uf" disabled><option value="">Todas as UFs</option></select>
+        </label>
+        <p id="resumo" role="status">Carregando dados agregados…</p>
+      </div>
+      <div id="mapa" aria-label="Mapa das respostas agregadas por município"></div>
+      <p id="aviso-mapa" class="legenda">
+        Círculos maiores representam mais respostas. As contagens da demonstração são fictícias.
+      </p>
+    </section>
+    <section class="tabela" aria-labelledby="titulo-tabela">
+      <h2 id="titulo-tabela">Municípios exibidos</h2>
+      <table>
+        <thead>
+          <tr><th scope="col">Município</th><th scope="col">UF</th><th scope="col">Respostas</th></tr>
+        </thead>
+        <tbody id="municipios"></tbody>
+      </table>
+    </section>
+  </main>
+  <noscript>Ative o JavaScript para carregar o mapa e a tabela.</noscript>
+</body>
+</html>
