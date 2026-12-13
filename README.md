@@ -11,6 +11,16 @@ O [gerador de formulários](docs/gerador/index.html) permite escolher a cobertur
 | 3. Processar as respostas | Google Sheets e Apps Script | [Código do georreferenciamento](google-sheets/Georreferenciamento.gs) e [tutorial da planilha](tutoriais/03-google-sheets.md) |
 | 4. Publicar o mapa | Git e GitHub Pages | [Site em `docs/`](docs/index.html) e [tutorial de publicação](tutoriais/04-github-pages.md) |
 
+## Exemplos de aplicação
+
+### Censo de Usuários QGIS Brasil
+
+O Censo é uma referência de aplicação do fluxo que orientou este modelo. O formulário coleta a UF, o município e informações sobre o uso do QGIS. O painel público mostra a distribuição das respostas por município e por UF e apresenta indicadores agregados, como os sistemas operacionais utilizados e as áreas temáticas de atuação. [Painel do Censo QGIS Brasil](https://qgisbr.github.io/censo_qgis/index.html) · [Repositório do Censo](https://github.com/qgisbr/censo_qgis)
+
+### Planejamento de oficinas de QGIS
+
+Uma equipe pode aplicar o modelo para mapear a demanda por oficinas no Ceará. No gerador, selecione a UF **CE** e, no Tally, acrescente perguntas fechadas sobre nível de experiência e modalidade preferida. Configure essas duas perguntas em `CONFIG.agrupamentos` no Apps Script. O mapa mostra em quais municípios houve maior participação, e os totais por categoria ajudam a decidir o nível e a modalidade das oficinas. [Configurar os agrupamentos](tutoriais/03-google-sheets.md#escolher-os-campos-que-serão-agrupados)
+
 ## Abrir a demonstração
 
 Na raiz deste projeto, execute o comando e abra [http://localhost:8000](http://localhost:8000). O mapa usa MapLibre GL JS e o mapa-base do OpenStreetMap, carregados pela internet.
